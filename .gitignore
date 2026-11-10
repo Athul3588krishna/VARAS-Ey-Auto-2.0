@@ -2,3 +2,8 @@ backend/data.json
 node_modules/
 .env
 backend/.env
+
+.env*
+node_modules/
+dist/
+*.log
