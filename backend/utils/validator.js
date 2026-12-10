@@ -6,7 +6,9 @@ function isValidCoordinate(lat, lng) {
 }
 
 function isValidPhone(phone) {
-  return typeof phone === "string" && /^\+?[0-9]{10,13}$/.test(phone.trim());
+  if (typeof phone !== "string") return false;
+  const normalized = phone.trim().replace(/[\s-]/g, "");
+  return /^\+?[0-9]{10,13}$/.test(normalized);
 }
 
 module.exports = { isValidCoordinate, isValidPhone };

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import PageContent from './pages/AppPages'
 import PublicHome from './pages/PublicHome'
 import RoleAuthPage from './pages/RoleAuthPage'
+import { DEFAULT_LOCATION, detectLiveLocation } from './utils/location'
 import './App.css'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
@@ -26,8 +27,14 @@ const pageConfig = {
 }
 
 function App() {
-  const [role, setRole] = useState('Passenger')
-  const [screen, setScreen] = useState(() => (localStorage.getItem('varasToken') ? 'app' : 'home'))
+  const [role, setRole] = useState(() => getRoleFromLocation() || readStoredUser()?.role || 'Passenger')
+  const [screen, setScreen] = useState(() => {
+    const routeRole = getRoleFromLocation()
+    const hasToken = Boolean(localStorage.getItem('varasToken'))
+    const storedRole = readStoredUser()?.role
+    if (routeRole && (!hasToken || storedRole !== routeRole)) return 'auth'
+    return hasToken ? 'app' : 'home'
+  })
   const [activePage, setActivePage] = useState('Dashboard')
   const [activeSosAlert, setActiveSosAlert] = useState(null)
   const sirenRef = useRef(null)
@@ -41,6 +48,7 @@ function App() {
   const [activeRide, setActiveRide] = useState(null)
   const [notice, setNotice] = useState('Login to connect to the API.')
   const [loading, setLoading] = useState(false)
+  const [liveLocation, setLiveLocation] = useState(DEFAULT_LOCATION)
   const [booking, setBooking] = useState({
     pickup: '',
     destination: '',
@@ -77,17 +85,40 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
+  async function refreshLocation() {
+    const detected = await detectLiveLocation()
+    setLiveLocation(detected)
+    return detected
+  }
+
   useEffect(() => {
-    const handleHashChange = () => {
+    refreshLocation()
+  }, [])
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const routeRole = getRoleFromLocation()
       if (window.location.hash === '#admin') {
-        window.location.hash = '' // Clear the hash from the address bar
-        openRoleAuth('Admin')
+        window.history.replaceState({}, '', '/admin')
+      }
+      if (routeRole) {
+        const hasToken = Boolean(localStorage.getItem('varasToken'))
+        const storedRole = readStoredUser()?.role
+        if (!hasToken || storedRole !== routeRole) {
+          setRole(routeRole)
+          setScreen('auth')
+          setNotice(`${routeRole} access selected.`)
+        }
       }
     }
 
-    handleHashChange() // Check on initial load
-    window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
+    syncFromLocation()
+    window.addEventListener('hashchange', syncFromLocation)
+    window.addEventListener('popstate', syncFromLocation)
+    return () => {
+      window.removeEventListener('hashchange', syncFromLocation)
+      window.removeEventListener('popstate', syncFromLocation)
+    }
   }, [])
 
   const playSiren = () => {
@@ -223,7 +254,8 @@ function App() {
           const fiveMinutesAgo = Date.now() - 5 * 60 * 1000
           
           const acknowledgedSosIds = JSON.parse(localStorage.getItem('acknowledgedSos') || '[]')
-          if (sosTime > fiveMinutesAgo && !acknowledgedSosIds.includes(latestSos.id)) {
+          const sosId = latestSos.payload?.id || latestSos.id
+          if (sosTime > fiveMinutesAgo && !acknowledgedSosIds.includes(sosId)) {
             setActiveSosAlert(latestSos.payload)
             playSiren()
           }
@@ -252,8 +284,11 @@ function App() {
       setUser(data.user)
       setRole(data.user.role || role)
       setScreen('app')
+      if (window.location.pathname !== '/') {
+        window.history.replaceState({}, '', '/')
+      }
       setNotice(`${mode === 'register' ? 'Registered' : 'Logged in'} as ${data.user.name || data.user.role}.`)
-      await refreshData(data.token)
+      await refreshData(data.token, data.user.role || role)
     } catch (error) {
       setNotice(error.message)
     } finally {
@@ -276,6 +311,10 @@ function App() {
     setRole(selectedRole)
     setScreen('auth')
     setNotice(`${selectedRole} access selected.`)
+    const targetPath = `/${selectedRole.toLowerCase()}`
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath)
+    }
   }
 
   async function bookRide() {
@@ -368,7 +407,7 @@ function App() {
   }
 
   if (screen === 'home') {
-    return <PublicHome onSelectRole={openRoleAuth} stats={stats} />
+    return <PublicHome onSelectRole={openRoleAuth} stats={stats} liveLocation={liveLocation} onRefreshLocation={refreshLocation} />
   }
 
   if (screen === 'auth') {
@@ -377,9 +416,13 @@ function App() {
         loading={loading}
         notice={notice}
         onAuth={handleAuth}
-        onBack={() => setScreen('home')}
+        onBack={() => {
+          setScreen('home')
+          if (window.location.pathname !== '/') {
+            window.history.pushState({}, '', '/')
+          }
+        }}
         role={role}
-        setRole={setRole}
       />
     )
   }
@@ -459,6 +502,8 @@ function App() {
           user={user}
           activeSosAlert={activeSosAlert}
           acknowledgeSos={acknowledgeSos}
+          liveLocation={liveLocation}
+          refreshLocation={refreshLocation}
         />
       </section>
     </main>
@@ -523,6 +568,14 @@ function navIcon(page) {
     Analytics: '%',
     Settings: 'S',
   }[page]
+}
+
+function getRoleFromLocation() {
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase()
+  if (path === '/passenger' || path === '/login/passenger') return 'Passenger'
+  if (path === '/driver' || path === '/login/driver') return 'Driver'
+  if (path === '/admin' || path === '/login/admin' || window.location.hash === '#admin') return 'Admin'
+  return null
 }
 
 function readStoredUser() {

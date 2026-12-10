@@ -3,7 +3,7 @@ const requestMap = new Map();
 
 function rateLimiter(limit = 60, windowMs = 60000) {
   return function (req, res, next) {
-    const ip = req.headers["x-forwarded-for"] || req.socket.remoteAddress || "localhost";
+    const ip = req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "localhost";
     const now = Date.now();
     const timestamps = requestMap.get(ip) || [];
 

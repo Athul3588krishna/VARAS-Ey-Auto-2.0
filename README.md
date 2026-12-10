@@ -17,6 +17,19 @@
 
 ---
 
+## 📸 Screenshots
+
+### Interactive Landing Page & Live Auto-Rickshaw Map
+![Landing Page](docs/screenshots/landing.png)
+
+### Role-Based Login (`/passenger`, `/driver`, `/admin`)
+![Passenger Login](docs/screenshots/passenger-login.png)
+
+### Admin Operations & Analytics Dashboard
+![Admin Dashboard](docs/screenshots/admin-dashboard.png)
+
+---
+
 ## 🚀 Getting Started
 
 ### 1. Prerequisites

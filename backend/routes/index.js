@@ -1,4 +1,5 @@
 const { authenticate } = require('../middleware/auth')
+const rateLimiter = require('../middleware/rateLimiter')
 const { send } = require('../utils/http')
 const handleAdminRoutes = require('./adminRoutes')
 const handleAuthRoutes = require('./authRoutes')
@@ -7,7 +8,15 @@ const handleEventRoutes = require('./eventRoutes')
 const handleRideRoutes = require('./rideRoutes')
 const handleSupportRoutes = require('./supportRoutes')
 
+const apiLimiter = rateLimiter(120, 60000)
+
 async function handleApiRoutes(req, res, url) {
+  let allowed = false
+  apiLimiter(req, res, () => {
+    allowed = true
+  })
+  if (!allowed) return
+
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, { status: 'ok', service: 'VARAS 2.0 API' })
   }

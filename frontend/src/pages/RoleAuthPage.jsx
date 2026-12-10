@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const roles = ['Passenger', 'Driver', 'Admin']
-
-function RoleAuthPage({ loading, notice, onAuth, onBack, role, setRole }) {
+function RoleAuthPage({ loading, notice, onAuth, onBack, role }) {
   const [mode, setMode] = useState('login')
   const [form, setForm] = useState(() => defaultAuthForm(role))
 
@@ -43,14 +41,6 @@ function RoleAuthPage({ loading, notice, onAuth, onBack, role, setRole }) {
       </section>
 
       <section className="auth-form-panel">
-        <div className="role-tabs auth-role-tabs">
-          {roles.map((item) => (
-            <button className={role === item ? 'active' : ''} key={item} onClick={() => setRole(item)}>
-              {item}
-            </button>
-          ))}
-        </div>
-
         <div className="auth-mode-row">
           <button className={!isRegister ? 'active' : ''} onClick={() => setMode('login')}>Login</button>
           {canRegister && <button className={isRegister ? 'active' : ''} onClick={() => setMode('register')}>{role === 'Driver' ? 'Apply' : 'Signup'}</button>}

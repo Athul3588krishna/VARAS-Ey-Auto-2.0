@@ -2,6 +2,7 @@ const { db, saveDb } = require('../connect/database')
 const env = require('../config/env')
 const { hashPassword, verifyPassword } = require('../utils/password')
 const { signToken } = require('../utils/token')
+const { isValidPhone } = require('../utils/validator')
 
 function seedAdmin() {
   const admin = db.users.find((user) => user.id === 'U-ADMIN')
@@ -27,6 +28,9 @@ function register(body) {
   const required = ['name', 'role', 'mobile', 'password']
   const missing = required.find((field) => !body[field])
   if (missing) throw Object.assign(new Error(`${missing} is required`), { status: 400 })
+  if (!isValidPhone(String(body.mobile))) {
+    throw Object.assign(new Error('Invalid mobile number'), { status: 400 })
+  }
 
   const exists = db.users.some((user) => user.mobile === body.mobile || (body.email && user.email === body.email))
   if (exists) throw Object.assign(new Error('Account already exists'), { status: 409 })

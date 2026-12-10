@@ -17,6 +17,7 @@ const env = {
   adminName: process.env.ADMIN_NAME || 'VARAS Admin',
   adminPassword: process.env.ADMIN_PASSWORD || 'varas@2026',
   dataFile: resolvePath(process.env.DATA_FILE, path.join(__dirname, '..', 'data.json')),
+  mongoUri: process.env.MONGODB_URI || '',
   frontendDist: resolvePath(process.env.FRONTEND_DIST, path.join(__dirname, '..', '..', 'frontend', 'dist')),
 }
 

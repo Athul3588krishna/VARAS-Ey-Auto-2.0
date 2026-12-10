@@ -23,4 +23,31 @@ const RideSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
-module.exports = { UserSchema, RideSchema };
+const DriverSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  name: { type: String, required: true },
+  mobile: { type: String, required: true },
+  auto: { type: String, default: "Pending vehicle details" },
+  area: { type: String, default: "Unassigned" },
+  status: { type: String, enum: ["Online", "Offline"], default: "Offline" },
+  verified: { type: Boolean, default: false },
+  rating: { type: Number, default: 0 },
+  earnings: { type: Number, default: 0 },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const ComplaintSchema = new mongoose.Schema({
+  title: { type: String, required: true },
+  owner: { type: String, default: "Passenger" },
+  priority: { type: String, enum: ["Low", "Medium", "High"], default: "Medium" },
+  status: { type: String, enum: ["Open", "In Review", "Resolved"], default: "Open" },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const EventSchema = new mongoose.Schema({
+  type: { type: String, required: true },
+  payload: { type: mongoose.Schema.Types.Mixed },
+  createdAt: { type: Date, default: Date.now }
+});
+
+module.exports = { UserSchema, RideSchema, DriverSchema, ComplaintSchema, EventSchema };

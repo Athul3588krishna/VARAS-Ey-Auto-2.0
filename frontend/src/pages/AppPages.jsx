@@ -8,8 +8,9 @@ const supportTemplates = [
 
 function PageContent(props) {
   const page = props.activePage
-  const { activeSosAlert, acknowledgeSos, role, rides } = props
-  const [revUpdate, setRevUpdate] = useState(0)
+  const { activeSosAlert, acknowledgeSos, role, rides, liveLocation } = props
+  const city = liveLocation?.city || 'Valanchery'
+  const [, setRevUpdate] = useState(0)
 
   const acknowledgedReviews = JSON.parse(localStorage.getItem('acknowledgedReviews') || '[]')
   const poorReviews = rides ? rides.filter(ride => ride.status === 'Completed' && ride.rating > 0 && ride.rating <= 2) : []
@@ -65,7 +66,7 @@ function PageContent(props) {
               Ride: <strong>{activeSosAlert.rideId || 'Unknown'}</strong> | Passenger: <strong>{activeSosAlert.passenger}</strong> | Route: <strong>{activeSosAlert.pickup} → {activeSosAlert.destination}</strong>
             </p>
             <p style={{ margin: '5px 0 0', fontSize: '13px', color: '#b71c1c', fontWeight: 'bold' }}>
-              🚨 SIMULATED POLICE BROADCAST: Dispatching Kochi Police Control Room Patrol Vehicle...
+              🚨 SIMULATED POLICE BROADCAST: Dispatching {city} Police Control Room Patrol Vehicle...
             </p>
           </div>
           <button className="danger" onClick={acknowledgeSos} style={{ padding: '8px 16px', background: '#d32f2f', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
@@ -164,7 +165,14 @@ function DashboardPage({ activeRide, analytics, drivers, events, fare, rides, ro
   )
 }
 
-function BookingPage({ booking, bookRide, fare, setBooking, token }) {
+function BookingPage({ booking, bookRide, fare, setBooking, token, liveLocation, refreshLocation }) {
+  async function useCurrentLocation() {
+    const loc = refreshLocation ? await refreshLocation() : liveLocation
+    if (loc) {
+      setBooking((current) => ({ ...current, pickup: loc.label || loc.city }))
+    }
+  }
+
   return (
     <div className="content-grid booking-layout">
       <section className="panel span-2">
@@ -172,7 +180,14 @@ function BookingPage({ booking, bookRide, fare, setBooking, token }) {
         <div className="form-grid two-fields">
           <label>
             Pickup
-            <input value={booking.pickup} onChange={(event) => setBooking({ ...booking, pickup: event.target.value })} />
+            <input
+              placeholder={liveLocation?.city ? `e.g. ${liveLocation.city} Stand` : 'Pickup location'}
+              value={booking.pickup}
+              onChange={(event) => setBooking({ ...booking, pickup: event.target.value })}
+            />
+            <button type="button" className="text-button" onClick={useCurrentLocation} style={{ marginTop: '6px', textAlign: 'left', padding: 0 }}>
+              Use live location ({liveLocation?.city || 'Valanchery'})
+            </button>
           </label>
           <label>
             Destination
@@ -533,8 +548,9 @@ function AnalyticsPage({ analytics, stats }) {
   )
 }
 
-function SupportPage({ complaints, createSupportComplaint, sendSos, token, role, events }) {
+function SupportPage({ complaints, createSupportComplaint, sendSos, token, role, events, liveLocation }) {
   const isAdmin = role === 'Admin'
+  const city = liveLocation?.city || 'Valanchery'
   const sosEvents = events ? events.filter((e) => e.type === 'sos:raised') : []
 
   return (
@@ -574,7 +590,7 @@ function SupportPage({ complaints, createSupportComplaint, sendSos, token, role,
                   <p style={{ margin: '0 0 5px 0', fontSize: '13px' }}><strong>Route:</strong> {payload.pickup} → {payload.destination}</p>
                   <div className="police-log">
                     <div className="police-log-item">[{createdTime}] 📡 SOS Signal Broadcasted.</div>
-                    <div className="police-log-item">[{createdTime}] 🚔 Kochi Police Control Desk Pinged.</div>
+                    <div className="police-log-item">[{createdTime}] 🚔 {city} Police Control Desk Pinged.</div>
                     <div className="police-log-item">[{dispatchTime}] 🚨 Patrol Car Dispatched to {payload.pickup}.</div>
                   </div>
                 </div>
