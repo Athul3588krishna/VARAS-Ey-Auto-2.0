@@ -1,6 +1,7 @@
 const { db, saveDb } = require('../connect/database')
 const { estimateFare } = require('../utils/fareCalculator')
 const { pick } = require('../utils/object')
+const { isValidCoordinate } = require('../utils/validator')
 const { publish } = require('./eventController')
 
 function listRides(user) {
@@ -17,6 +18,15 @@ function createRide(body, user) {
     throw Object.assign(new Error('distance must be a positive number'), { status: 400 })
   }
 
+  const validPickupCoords =
+    body.pickupCoords && isValidCoordinate(Number(body.pickupCoords.lat), Number(body.pickupCoords.lng))
+      ? { lat: Number(body.pickupCoords.lat), lng: Number(body.pickupCoords.lng) }
+      : null
+  const validDestCoords =
+    body.destinationCoords && isValidCoordinate(Number(body.destinationCoords.lat), Number(body.destinationCoords.lng))
+      ? { lat: Number(body.destinationCoords.lat), lng: Number(body.destinationCoords.lng) }
+      : null
+
   const peak = Boolean(body.peak)
   const driver = allocateDriver(body.pickup)
   const ride = {
@@ -25,8 +35,8 @@ function createRide(body, user) {
     passenger: body.passenger || user.name || 'Passenger',
     pickup: body.pickup,
     destination: body.destination,
-    ...(body.pickupCoords ? { pickupCoords: body.pickupCoords } : {}),
-    ...(body.destinationCoords ? { destinationCoords: body.destinationCoords } : {}),
+    ...(validPickupCoords ? { pickupCoords: validPickupCoords } : {}),
+    ...(validDestCoords ? { destinationCoords: validDestCoords } : {}),
     driverId: driver?.id || null,
     fare: estimateFare(distance, peak),
     distance,

@@ -207,7 +207,6 @@ function roleDescription(role) {
   return {
     Passenger: 'Signup, book autos, track your live ride, view trip history, and raise SOS or support requests.',
     Driver: 'Login or apply as a verified auto partner, manage requests, update availability, and track earnings.',
-    Admin: 'Monitor rides, verify drivers, review complaints, analyze demand, and control platform operations.',
   }[role]
 }
 

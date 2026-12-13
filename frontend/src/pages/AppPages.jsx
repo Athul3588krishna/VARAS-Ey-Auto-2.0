@@ -41,30 +41,12 @@ function PageContent(props) {
 
   return (
     <>
-      <style>{`
-        @keyframes sosPulse {
-          0% { box-shadow: 0 0 0 0px rgba(255, 0, 0, 0.4); }
-          100% { box-shadow: 0 0 0 12px rgba(255, 0, 0, 0); }
-        }
-      `}</style>
       {activeSosAlert && role === 'Admin' && (
-        <section className="safety-panel" style={{ 
-          background: '#ffdddd', 
-          borderColor: '#ff5c5c', 
-          color: '#8b0000', 
-          margin: '0 0 20px 0',
-          animation: 'sosPulse 1.5s infinite alternate',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '15px 20px',
-          borderRadius: '8px',
-          boxShadow: '0 4px 12px rgba(255, 0, 0, 0.15)'
-        }}>
+        <section className="safety-panel sos-banner">
           <div>
-            <span className="brand-mark" style={{ background: '#d32f2f', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', marginRight: '10px', verticalAlign: 'middle' }}>CRITICAL</span>
-            <strong style={{ fontSize: '16px' }}>SOS Alert Raised!</strong>
-            <p style={{ margin: '5px 0 0', fontSize: '14px' }}>
+            <span className="sos-critical-tag">CRITICAL</span>
+            <strong>SOS Alert Raised!</strong>
+            <p className="banner-meta">
               Ride: <strong>{activeSosAlert.rideId || 'General'}</strong> | Passenger: <strong>{activeSosAlert.passenger}</strong> | Live Location: <strong>{activeSosAlert.location || activeSosAlert.pickup}</strong>
               {activeSosAlert.coords && (
                 <>
@@ -73,49 +55,35 @@ function PageContent(props) {
                     href={`https://www.openstreetmap.org/?mlat=${activeSosAlert.coords.lat}&mlon=${activeSosAlert.coords.lng}#map=16/${activeSosAlert.coords.lat}/${activeSosAlert.coords.lng}`}
                     target="_blank"
                     rel="noreferrer"
-                    style={{ color: '#b71c1c', fontWeight: 'bold', textDecoration: 'underline' }}
+                    className="sos-map-link"
                   >
                     Open Map
                   </a>
                 </>
               )}
             </p>
-            <p style={{ margin: '5px 0 0', fontSize: '13px', color: '#b71c1c', fontWeight: 'bold' }}>
+            <p className="sos-broadcast-line">
               🚨 SIMULATED POLICE BROADCAST: Dispatching {city} Police Control Room Patrol Vehicle...
             </p>
           </div>
-          <button className="danger" onClick={acknowledgeSos} style={{ padding: '8px 16px', background: '#d32f2f', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+          <button className="danger" onClick={acknowledgeSos}>
             Acknowledge & Mute
           </button>
         </section>
       )}
 
       {activePoorReview && role === 'Admin' && (
-        <section className="safety-panel" style={{ 
-          background: '#fff3cd', 
-          borderColor: '#ffeeba', 
-          color: '#856404', 
-          margin: '0 0 20px 0',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '12px 20px',
-          borderRadius: '8px',
-          borderLeft: '5px solid #ffc107',
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.05)'
-        }}>
+        <section className="safety-panel review-alert-banner">
           <div>
             <strong>⚠️ Warning: Low Rating Received!</strong>
-            <p style={{ margin: '5px 0 0', fontSize: '13px' }}>
-              Ride: <strong>{activePoorReview.id}</strong> | Driver: <strong>{activePoorReview.driver?.name || 'Unassigned'}</strong> | Rating: <strong style={{ color: '#d32f2f' }}>{activePoorReview.rating}/5 stars</strong>
+            <p className="banner-meta">
+              Ride: <strong>{activePoorReview.id}</strong> | Driver: <strong>{activePoorReview.driver?.name || 'Unassigned'}</strong> | Rating: <strong className="sos-rating">{activePoorReview.rating}/5 stars</strong>
             </p>
             {activePoorReview.feedback && (
-              <p style={{ margin: '3px 0 0', fontSize: '13px', fontStyle: 'italic' }}>
-                Feedback: "{activePoorReview.feedback}"
-              </p>
+              <p className="banner-feedback">Feedback: "{activePoorReview.feedback}"</p>
             )}
           </div>
-          <button className="primary" onClick={() => dismissPoorReview(activePoorReview.id)} style={{ padding: '6px 12px', background: '#856404', borderColor: '#856404', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
+          <button className="primary" onClick={() => dismissPoorReview(activePoorReview.id)}>
             Dismiss Alert
           </button>
         </section>
@@ -137,12 +105,13 @@ function DashboardPage({ activeRide, analytics, drivers, events, fare, rides, ro
     <div className="content-grid">
       <section className="map-panel span-2" aria-label="Live ride tracking map">
         <MapHeader activeRide={activeRide} fare={fare} liveLocation={liveLocation} />
-        <LiveMapCanvas
+        <LiveMap
           drivers={drivers}
           liveLocation={liveLocation}
           activeRide={activeRide}
           pickupCoords={booking?.pickupCoords}
           destinationCoords={booking?.destinationCoords}
+          height="310px"
         />
         <div className="route-summary">
           <span>{activeRide?.pickup || booking?.pickup || 'Pickup pending'}</span>
@@ -411,7 +380,7 @@ function TrackingPage({ activeRide, drivers, fare, role, sendSos, token, updateR
     <div className="content-grid">
       <section className="map-panel span-2">
         <MapHeader activeRide={activeRide} fare={fare} liveLocation={liveLocation} />
-        <LiveMapCanvas drivers={drivers} liveLocation={liveLocation} />
+        <LiveMap drivers={drivers} liveLocation={liveLocation} activeRide={activeRide} height="310px" />
         <div className="route-summary">
           <span>{activeRide?.pickup || 'Pickup pending'}</span>
           <span>{activeRide?.destination || 'Destination pending'}</span>
@@ -733,25 +702,20 @@ function SupportPage({ complaints, createSupportComplaint, sendSos, token, role,
       {isAdmin ? (
         <section className="panel">
           <PanelTitle label="Police Dispatch Desk" value={`${sosEvents.length} emergencies`} />
-          <div className="action-stack" style={{ maxHeight: '350px', overflowY: 'auto', gap: '15px' }}>
-            <style>{`
-              .police-log { border-left: 2px dashed #ff5c5c; padding-left: 10px; margin-top: 10px; }
-              .police-log-item { font-size: 12px; margin-bottom: 8px; color: #555; }
-              .police-log-item strong { color: #b71c1c; }
-            `}</style>
+          <div className="action-stack police-desk-list">
             {sosEvents.map((event) => {
               const payload = event.payload
               const dispatchTime = new Date(payload.policeDispatchTime || Date.now()).toLocaleTimeString()
               const createdTime = new Date(event.createdAt).toLocaleTimeString()
               return (
-                <div key={event.id} style={{ padding: '10px', border: '1px solid #ffd2d2', borderRadius: '6px', background: '#fff5f5' }}>
-                  <h4 style={{ margin: '0 0 5px 0', color: '#b71c1c' }}>🚨 SOS: {payload.rideId || 'General'}</h4>
-                  <p style={{ margin: '0 0 5px 0', fontSize: '13px' }}><strong>Passenger:</strong> {payload.passenger}</p>
-                  <p style={{ margin: '0 0 5px 0', fontSize: '13px' }}><strong>Route:</strong> {payload.pickup} → {payload.destination}</p>
+                <div key={event.id} className="police-log-card">
+                  <h4>🚨 SOS: {payload.rideId || 'General'}</h4>
+                  <p><strong>Passenger:</strong> {payload.passenger}</p>
+                  <p><strong>Location:</strong> {payload.location || payload.pickup} → {payload.destination}</p>
                   <div className="police-log">
                     <div className="police-log-item">[{createdTime}] 📡 SOS Signal Broadcasted.</div>
                     <div className="police-log-item">[{createdTime}] 🚔 {city} Police Control Desk Pinged.</div>
-                    <div className="police-log-item">[{dispatchTime}] 🚨 Patrol Car Dispatched to {payload.pickup}.</div>
+                    <div className="police-log-item">[{dispatchTime}] 🚨 Patrol Car Dispatched to {payload.location || payload.pickup}.</div>
                   </div>
                 </div>
               )
@@ -811,19 +775,6 @@ function MapHeader({ activeRide, fare, liveLocation }) {
       </div>
       <span className="fare-chip">Rs {activeRide?.fare || fare}</span>
     </div>
-  )
-}
-
-function LiveMapCanvas({ drivers, liveLocation, activeRide, pickupCoords, destinationCoords }) {
-  return (
-    <LiveMap
-      drivers={drivers}
-      liveLocation={liveLocation}
-      activeRide={activeRide}
-      pickupCoords={pickupCoords}
-      destinationCoords={destinationCoords}
-      height="310px"
-    />
   )
 }
 

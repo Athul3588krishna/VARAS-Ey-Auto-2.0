@@ -1890,3 +1890,116 @@ button:active:not(:disabled) {
   padding: 0 12px;
   font-size: 0.82rem;
 }
+
+
+/* --- Clean SOS Banner, Review Alert & Police Dispatch Log --- */
+@keyframes sosPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(220, 38, 38, 0);
+  }
+}
+
+.sos-banner {
+  background: #fef2f2;
+  border-color: #ef4444;
+  color: #7f1d1d;
+  margin: 0 0 20px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  animation: sosPulse 1.5s infinite alternate;
+}
+
+.sos-critical-tag {
+  background: #dc2626;
+  color: #ffffff;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+
+.banner-meta {
+  margin: 6px 0 0;
+  font-size: 0.88rem;
+}
+
+.banner-feedback {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  font-style: italic;
+}
+
+.sos-map-link {
+  color: #b91c1c;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.sos-broadcast-line {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.sos-rating {
+  color: #dc2626;
+}
+
+.review-alert-banner {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  border-left: 5px solid #f59e0b;
+  color: #92400e;
+  margin: 0 0 20px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.police-desk-list {
+  max-height: 350px;
+  overflow-y: auto;
+  gap: 14px;
+}
+
+.police-log-card {
+  padding: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+}
+
+.police-log-card h4 {
+  margin: 0 0 6px;
+  color: #b91c1c;
+}
+
+.police-log-card p {
+  margin: 0 0 4px;
+  font-size: 0.82rem;
+}
+
+.police-log {
+  border-left: 2px dashed #ef4444;
+  padding-left: 10px;
+  margin-top: 8px;
+}
+
+.police-log-item {
+  font-size: 0.76rem;
+  margin-bottom: 6px;
+  color: #4b5563;
+}
