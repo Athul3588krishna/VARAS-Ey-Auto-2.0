@@ -141,12 +141,25 @@ function PublicHome({ onSelectRole, stats, liveLocation = DEFAULT_LOCATION, onRe
               <span className="auto-tag">{activeRoute.driver} · {activeRoute.eta}</span>
             </div>
 
+            <div className="auto-ambient auto-ambient-a" aria-hidden="true">
+              <AutoRickshawIcon />
+            </div>
+            <div className="auto-ambient auto-ambient-b" aria-hidden="true">
+              <AutoRickshawIcon />
+            </div>
+
             <span className="auto-marker marker-0 pulse-slow" title="Verified auto nearby">A</span>
             <span className="auto-marker marker-1 pulse-slow" title="Verified auto nearby">A</span>
 
             <div className="map-live-badge">
               <span className="live-dot" />
               <span>{activeRoute.label}</span>
+            </div>
+
+            <div className="map-telemetry-chips" aria-hidden="true">
+              <span>OTP Verified</span>
+              <span>85/15 Fair Split</span>
+              <span>SOS Siren Ready</span>
             </div>
           </div>
           <div className="hero-stat-row">

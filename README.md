@@ -6,12 +6,13 @@
 ---
 
 ## 🌟 Key Architecture Highlights
-- **Native Node.js Backend:** Built directly with the native `http` module to demonstrate fundamental networking, request pipelining, and JWT session handling without heavy frameworks.
-- **Three Distinct User Workspaces:**
-  - **Passenger:** Real-time booking, fare estimation, OTP verification, emergency SOS alert.
-  - **Driver:** Ride acceptance, OTP verification, gross fare vs. net earnings ledger (15% platform commission engine).
-  - **Administrator:** Verification approvals, complaints tribunal, real-time emergency broadcast.
-- **Security & Cryptography:** PBKDF2 hashing with per-user salt, JWT authorization middleware, and rate limiting.
+- **Native Node.js Backend:** Built directly with the native `http` module to demonstrate fundamental networking, request pipelining, real-time Server-Sent Events (SSE), and JWT session handling without heavy frameworks.
+- **Three Distinct Role Portals (`/passenger`, `/driver`, `/admin`):**
+  - **Passenger:** Auto-detected live GPS pickup, OpenStreetMap Nominatim destination autocomplete, automatic Haversine road-distance & fare calculation, interactive Leaflet map, OTP verification, and live-GPS emergency SOS.
+  - **Driver:** Partner portal with one-click Online/Offline duty control, instant SSE ride-request pop-up alerts + audio chime, OTP verification, and gross vs. 85% net earnings ledger (15% platform commission engine).
+  - **Administrator:** Driver verification tribunal, demand analytics, complaint queue, and instant SOS broadcast with coordinates + Web Audio police siren.
+- **Real-Time Multi-Browser Sync:** Zero-refresh Server-Sent Events (`/api/events/stream`) with automatic background sync fallback across Passenger, Driver, and Admin tabs.
+- **Security & Cryptography:** PBKDF2 hashing with per-user salt, JWT authorization middleware, and mutation rate limiting.
 - **Client-Side Web Audio SOS:** Dynamic emergency police siren synthesis in the browser using the Web Audio API without external audio assets.
 - **Database Migration Ready:** Prepared with Mongoose schemas for seamless migration from local JSON persistence to MongoDB.
 

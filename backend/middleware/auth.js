@@ -3,7 +3,11 @@ const { verifyToken } = require('../utils/token')
 
 function authenticate(req) {
   const header = req.headers.authorization || ''
-  const token = header.replace('Bearer ', '')
+  let token = header.replace('Bearer ', '')
+  if (!token && req.url && req.url.startsWith('/api/events/stream')) {
+    const parsed = new URL(req.url, 'http://localhost')
+    token = parsed.searchParams.get('token') || ''
+  }
   if (!token) throw Object.assign(new Error('Authentication required'), { status: 401 })
 
   const payload = verifyToken(token)

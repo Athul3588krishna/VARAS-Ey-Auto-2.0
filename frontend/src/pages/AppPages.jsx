@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import LiveMap from '../components/LiveMap'
+import { calculateRoadDistanceKm, searchPlaces } from '../utils/location'
 
 const supportTemplates = [
   { title: 'Ride support request', owner: 'Passenger', priority: 'Medium', status: 'Open' },
@@ -63,7 +65,20 @@ function PageContent(props) {
             <span className="brand-mark" style={{ background: '#d32f2f', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', marginRight: '10px', verticalAlign: 'middle' }}>CRITICAL</span>
             <strong style={{ fontSize: '16px' }}>SOS Alert Raised!</strong>
             <p style={{ margin: '5px 0 0', fontSize: '14px' }}>
-              Ride: <strong>{activeSosAlert.rideId || 'Unknown'}</strong> | Passenger: <strong>{activeSosAlert.passenger}</strong> | Route: <strong>{activeSosAlert.pickup} → {activeSosAlert.destination}</strong>
+              Ride: <strong>{activeSosAlert.rideId || 'General'}</strong> | Passenger: <strong>{activeSosAlert.passenger}</strong> | Live Location: <strong>{activeSosAlert.location || activeSosAlert.pickup}</strong>
+              {activeSosAlert.coords && (
+                <>
+                  {' '}({activeSosAlert.coords.lat}, {activeSosAlert.coords.lng}){' '}
+                  <a
+                    href={`https://www.openstreetmap.org/?mlat=${activeSosAlert.coords.lat}&mlon=${activeSosAlert.coords.lng}#map=16/${activeSosAlert.coords.lat}/${activeSosAlert.coords.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: '#b71c1c', fontWeight: 'bold', textDecoration: 'underline' }}
+                  >
+                    Open Map
+                  </a>
+                </>
+              )}
             </p>
             <p style={{ margin: '5px 0 0', fontSize: '13px', color: '#b71c1c', fontWeight: 'bold' }}>
               🚨 SIMULATED POLICE BROADCAST: Dispatching {city} Police Control Room Patrol Vehicle...
@@ -111,31 +126,84 @@ function PageContent(props) {
   )
 }
 
-function DashboardPage({ activeRide, analytics, drivers, events, fare, rides, role, setActivePage, stats }) {
+function DashboardPage({ activeRide, analytics, drivers, events, fare, rides, role, setActivePage, stats, liveLocation, user, updateDriverStatus, updateRideStatus, booking }) {
+  const myDriver = role === 'Driver'
+    ? drivers.find((d) => d.userId === user?.id || d.mobile === user?.mobile) || drivers[0]
+    : null
+  const pendingDrivers = role === 'Admin' ? drivers.filter((d) => !d.verified) : []
+  const activeRides = rides.filter((r) => r.status !== 'Completed')
+
   return (
     <div className="content-grid">
       <section className="map-panel span-2" aria-label="Live ride tracking map">
-        <MapHeader activeRide={activeRide} fare={fare} />
-        <LiveMapCanvas drivers={drivers} />
+        <MapHeader activeRide={activeRide} fare={fare} liveLocation={liveLocation} />
+        <LiveMapCanvas
+          drivers={drivers}
+          liveLocation={liveLocation}
+          activeRide={activeRide}
+          pickupCoords={booking?.pickupCoords}
+          destinationCoords={booking?.destinationCoords}
+        />
         <div className="route-summary">
-          <span>{activeRide?.pickup || 'Pickup pending'}</span>
-          <span>{activeRide?.destination || 'Destination pending'}</span>
-          <strong>{activeRide?.status || 'Idle'}</strong>
+          <span>{activeRide?.pickup || booking?.pickup || 'Pickup pending'}</span>
+          <span>{activeRide?.destination || booking?.destination || 'Destination pending'}</span>
+          <strong>{activeRide?.status || 'Ready'}</strong>
         </div>
       </section>
 
       <section className="panel">
-        <PanelTitle label="Quick actions" value={role} />
-        <div className="action-stack">
-          <button className="primary" onClick={() => setActivePage(role === 'Passenger' ? 'Book Ride' : role === 'Driver' ? 'Requests' : 'Rides')}>
-            {role === 'Passenger' ? 'Book a ride' : role === 'Driver' ? 'Open requests' : 'Review rides'}
-          </button>
-          <button onClick={() => setActivePage(role === 'Admin' ? 'Analytics' : 'Support')}>{role === 'Admin' ? 'Open analytics' : 'Get support'}</button>
-          <button onClick={() => setActivePage(role === 'Passenger' ? 'Track Ride' : role === 'Driver' ? 'Earnings' : 'Drivers')}>
-            {role === 'Passenger' ? 'Track active ride' : role === 'Driver' ? 'View earnings' : 'Manage drivers'}
-          </button>
-        </div>
+        <PanelTitle label={role === 'Driver' ? 'Driver duty' : role === 'Admin' ? 'Command actions' : 'Quick actions'} value={role} />
+        {role === 'Driver' && myDriver ? (
+          <div className="action-stack">
+            <div className="duty-banner">
+              <div>
+                <strong>{myDriver.status === 'Online' ? 'You are Online' : 'You are Offline'}</strong>
+                <span>{myDriver.auto} · {myDriver.area} · {myDriver.verified ? 'Verified' : 'Pending Verification'}</span>
+              </div>
+              <button
+                className={myDriver.status === 'Online' ? 'danger' : 'primary'}
+                onClick={() => updateDriverStatus(myDriver.id, { status: myDriver.status === 'Online' ? 'Offline' : 'Online' })}
+              >
+                {myDriver.status === 'Online' ? 'Go Offline' : 'Go Online'}
+              </button>
+            </div>
+            <button className="primary" onClick={() => setActivePage('Requests')}>
+              Ride requests ({activeRides.length})
+            </button>
+            <button onClick={() => setActivePage('Earnings')}>View 85% net ledger (Rs {myDriver.earnings || 0})</button>
+          </div>
+        ) : role === 'Admin' ? (
+          <div className="action-stack">
+            {pendingDrivers.length > 0 && (
+              <div className="duty-banner">
+                <div>
+                  <strong>{pendingDrivers.length} driver(s) awaiting verification</strong>
+                  <span>{pendingDrivers[0].name} · {pendingDrivers[0].auto}</span>
+                </div>
+                <button className="primary" onClick={() => updateDriverStatus(pendingDrivers[0].id, { verified: true, status: 'Online' })}>
+                  Verify now
+                </button>
+              </div>
+            )}
+            <button className="primary" onClick={() => setActivePage('Drivers')}>Manage drivers ({drivers.length})</button>
+            <button onClick={() => setActivePage('Analytics')}>Open analytics</button>
+            <button onClick={() => setActivePage('Rides')}>Review rides ({rides.length})</button>
+          </div>
+        ) : (
+          <div className="action-stack">
+            <button className="primary" onClick={() => setActivePage('Book Ride')}>Book a ride now</button>
+            <button onClick={() => setActivePage('Track Ride')}>Track active ride</button>
+            <button onClick={() => setActivePage('Support')}>SOS & support</button>
+          </div>
+        )}
       </section>
+
+      {role === 'Driver' && activeRides.length > 0 && (
+        <section className="panel span-2">
+          <PanelTitle label="Active ride request" value={activeRides[0].status} />
+          <RequestCard ride={activeRides[0]} updateRideStatus={updateRideStatus} />
+        </section>
+      )}
 
       <section className="panel">
         <PanelTitle label="Today" value="Ops" />
@@ -166,44 +234,138 @@ function DashboardPage({ activeRide, analytics, drivers, events, fare, rides, ro
 }
 
 function BookingPage({ booking, bookRide, fare, setBooking, token, liveLocation, refreshLocation }) {
+  const [suggestions, setSuggestions] = useState([])
+  const [searchingPlaces, setSearchingPlaces] = useState(false)
+  const searchTimerRef = useRef(null)
+
+  useEffect(() => {
+    if (!booking.pickup && liveLocation?.city) {
+      setBooking((current) => {
+        if (current.pickup) return current
+        return {
+          ...current,
+          pickup: liveLocation.label || liveLocation.city,
+          pickupCoords: { lat: liveLocation.lat, lng: liveLocation.lng },
+        }
+      })
+    }
+  }, [booking.pickup, liveLocation, setBooking])
+
+  useEffect(() => () => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+  }, [])
+
   async function useCurrentLocation() {
     const loc = refreshLocation ? await refreshLocation() : liveLocation
     if (loc) {
-      setBooking((current) => ({ ...current, pickup: loc.label || loc.city }))
+      const nextPickupCoords = { lat: loc.lat, lng: loc.lng }
+      const autoDist = booking.destinationCoords
+        ? calculateRoadDistanceKm(nextPickupCoords, booking.destinationCoords)
+        : null
+      setBooking((current) => ({
+        ...current,
+        pickup: loc.label || loc.city,
+        pickupCoords: nextPickupCoords,
+        ...(autoDist ? { distance: autoDist, distanceAuto: true } : {}),
+      }))
     }
+  }
+
+  function handleDestinationChange(value) {
+    setBooking((current) => ({
+      ...current,
+      destination: value,
+      destinationCoords: null,
+      distanceAuto: false,
+    }))
+
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+    if (value.trim().length < 2) {
+      setSuggestions([])
+      setSearchingPlaces(false)
+      return
+    }
+
+    setSearchingPlaces(true)
+    searchTimerRef.current = setTimeout(async () => {
+      const nearLat = booking.pickupCoords?.lat || liveLocation?.lat
+      const nearLng = booking.pickupCoords?.lng || liveLocation?.lng
+      const results = await searchPlaces(value, nearLat, nearLng)
+      setSuggestions(results)
+      setSearchingPlaces(false)
+    }, 300)
+  }
+
+  function selectDestination(place) {
+    const fromCoords = booking.pickupCoords || (liveLocation ? { lat: liveLocation.lat, lng: liveLocation.lng } : null)
+    const toCoords = { lat: place.lat, lng: place.lng }
+    const computedDistance = calculateRoadDistanceKm(fromCoords, toCoords)
+
+    setBooking((current) => ({
+      ...current,
+      destination: place.name,
+      destinationCoords: toCoords,
+      distance: computedDistance || current.distance,
+      distanceAuto: Boolean(computedDistance),
+    }))
+    setSuggestions([])
   }
 
   return (
     <div className="content-grid booking-layout">
       <section className="panel span-2">
-        <PanelTitle label="New booking" value="Smart fare" />
+        <PanelTitle label="New booking" value={booking.distanceAuto ? 'Auto GPS fare' : 'Smart fare'} />
         <div className="form-grid two-fields">
           <label>
-            Pickup
+            Pickup (auto-detected)
             <input
               placeholder={liveLocation?.city ? `e.g. ${liveLocation.city} Stand` : 'Pickup location'}
               value={booking.pickup}
               onChange={(event) => setBooking({ ...booking, pickup: event.target.value })}
             />
             <button type="button" className="text-button" onClick={useCurrentLocation} style={{ marginTop: '6px', textAlign: 'left', padding: 0 }}>
-              Use live location ({liveLocation?.city || 'Valanchery'})
+              Refresh live GPS ({liveLocation?.city || 'Valanchery'})
             </button>
           </label>
-          <label>
+          <label className="autocomplete-field">
             Destination
-            <input value={booking.destination} onChange={(event) => setBooking({ ...booking, destination: event.target.value })} />
+            <input
+              placeholder="Type destination (e.g. Kuttippuram, Kottakkal...)"
+              value={booking.destination}
+              onChange={(event) => handleDestinationChange(event.target.value)}
+              autoComplete="off"
+            />
+            {searchingPlaces && <span className="autocomplete-hint">Searching nearby places...</span>}
+            {suggestions.length > 0 && (
+              <ul className="place-suggestions" role="listbox" aria-label="Destination suggestions">
+                {suggestions.map((place) => (
+                  <li key={place.id}>
+                    <button type="button" onClick={() => selectDestination(place)}>
+                      <strong>{place.name}</strong>
+                      <span>{place.fullName}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </label>
           <label>
-            Distance km
-            <input min="1" step="0.1" type="number" value={booking.distance} onChange={(event) => setBooking({ ...booking, distance: event.target.value })} />
+            Distance km {booking.distanceAuto ? '(auto-calculated)' : ''}
+            <input
+              min="1"
+              step="0.1"
+              type="number"
+              value={booking.distance}
+              onChange={(event) => setBooking({ ...booking, distance: event.target.value, distanceAuto: false })}
+            />
           </label>
           <label className="toggle-line">
             <input checked={booking.peak} type="checkbox" onChange={(event) => setBooking({ ...booking, peak: event.target.checked })} />
-            Peak-time pricing
+            Peak-time pricing (1.35x)
           </label>
         </div>
         <div className="fare-box">
-          <span>Estimated fare</span>
+          <span>Estimated fare ({booking.distance} km)</span>
           <strong>Rs {fare}</strong>
         </div>
         <button className="primary wide" disabled={!token} onClick={bookRide}>
@@ -211,22 +373,20 @@ function BookingPage({ booking, bookRide, fare, setBooking, token, liveLocation,
         </button>
       </section>
 
-      <section className="panel">
-        <PanelTitle label="Fare policy" value="Ready" />
-        <InfoList
-          items={[
-            ['Base fare', 'Rs 35'],
-            ['Per kilometer', 'Rs 17'],
-            ['Peak multiplier', booking.peak ? '1.35x active' : 'Standard'],
-            ['Payment mode', 'Cash / UPI ready'],
-          ]}
+      <section className="panel span-2">
+        <PanelTitle label="Route preview" value={booking.distanceAuto ? `${booking.distance} km` : liveLocation?.city || 'Valanchery'} />
+        <LiveMap
+          liveLocation={liveLocation}
+          pickupCoords={booking.pickupCoords}
+          destinationCoords={booking.destinationCoords}
+          height="260px"
         />
       </section>
     </div>
   )
 }
 
-function TrackingPage({ activeRide, drivers, fare, role, sendSos, token, updateRideStatus }) {
+function TrackingPage({ activeRide, drivers, fare, role, sendSos, token, updateRideStatus, liveLocation }) {
   const [rating, setRating] = useState(5)
   const [feedback, setFeedback] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -250,8 +410,8 @@ function TrackingPage({ activeRide, drivers, fare, role, sendSos, token, updateR
   return (
     <div className="content-grid">
       <section className="map-panel span-2">
-        <MapHeader activeRide={activeRide} fare={fare} />
-        <LiveMapCanvas drivers={drivers} />
+        <MapHeader activeRide={activeRide} fare={fare} liveLocation={liveLocation} />
+        <LiveMapCanvas drivers={drivers} liveLocation={liveLocation} />
         <div className="route-summary">
           <span>{activeRide?.pickup || 'Pickup pending'}</span>
           <span>{activeRide?.destination || 'Destination pending'}</span>
@@ -270,11 +430,11 @@ function TrackingPage({ activeRide, drivers, fare, role, sendSos, token, updateR
         </div>
 
         {activeRide?.status === 'Accepted' && role === 'Passenger' && activeRide.otp && (
-          <div className="safety-panel compact-panel" style={{ background: '#eef6ff', borderColor: '#bcd8f3', marginTop: '15px' }}>
+          <div className="safety-panel compact-panel otp-callout">
             <div>
-              <span className="brand-mark" style={{ background: '#0070f3', fontSize: '12px' }}>OTP</span>
-              <h3 style={{ color: '#0070f3' }}>Share OTP to Start Trip</h3>
-              <p>Tell your driver this code to verify your ride: <strong style={{ fontSize: '18px', color: '#333' }}>{activeRide.otp}</strong></p>
+              <span className="brand-mark otp-badge">OTP</span>
+              <h3>Share OTP to Start Trip</h3>
+              <p>Tell your driver this code to verify your ride: <strong className="otp-code">{activeRide.otp}</strong></p>
             </div>
           </div>
         )}
@@ -642,34 +802,28 @@ function ProfilePage({ role, token, user }) {
   )
 }
 
-function MapHeader({ activeRide, fare }) {
+function MapHeader({ activeRide, fare, liveLocation }) {
   return (
     <div className="map-top">
       <div>
-        <p className="eyebrow">Live tracking</p>
-        <h2>{activeRide?.id || 'No active ride'}</h2>
+        <p className="eyebrow">{liveLocation?.isLive ? `Live GPS · ${liveLocation.city}` : `Location · ${liveLocation?.city || 'Valanchery'}`}</p>
+        <h2>{activeRide?.id || `${liveLocation?.label || 'Valanchery'} · No active ride`}</h2>
       </div>
       <span className="fare-chip">Rs {activeRide?.fare || fare}</span>
     </div>
   )
 }
 
-function LiveMapCanvas({ drivers }) {
+function LiveMapCanvas({ drivers, liveLocation, activeRide, pickupCoords, destinationCoords }) {
   return (
-    <div className="map-canvas">
-      <span className="map-road road-a" />
-      <span className="map-road road-b" />
-      <span className="map-road road-c" />
-      <span className="pin pickup">P</span>
-      <span className="pin destination">D</span>
-      <span className="route-line" />
-      {drivers.slice(0, 3).map((driver, index) => (
-        <span className={`auto-marker marker-${index}`} key={driver.id} title={driver.name}>
-          A
-        </span>
-      ))}
-      {!drivers.length && <span className="map-empty-state">No active drivers</span>}
-    </div>
+    <LiveMap
+      drivers={drivers}
+      liveLocation={liveLocation}
+      activeRide={activeRide}
+      pickupCoords={pickupCoords}
+      destinationCoords={destinationCoords}
+      height="310px"
+    />
   )
 }
 

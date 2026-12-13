@@ -3,6 +3,7 @@ const env = require('../config/env')
 const { hashPassword, verifyPassword } = require('../utils/password')
 const { signToken } = require('../utils/token')
 const { isValidPhone } = require('../utils/validator')
+const { publish } = require('./eventController')
 
 function seedAdmin() {
   const admin = db.users.find((user) => user.id === 'U-ADMIN')
@@ -47,7 +48,7 @@ function register(body) {
 
   db.users.push(user)
   if (user.role === 'Driver' && !db.drivers.some((driver) => driver.mobile === user.mobile)) {
-    db.drivers.push({
+    const driverProfile = {
       id: `D-${Date.now()}`,
       name: user.name,
       mobile: user.mobile,
@@ -58,7 +59,9 @@ function register(body) {
       rating: 0,
       earnings: 0,
       userId: user.id,
-    })
+    }
+    db.drivers.push(driverProfile)
+    publish('driver:updated', driverProfile)
   }
   saveDb()
   return publicUser(user, signToken(user))

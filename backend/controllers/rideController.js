@@ -25,6 +25,8 @@ function createRide(body, user) {
     passenger: body.passenger || user.name || 'Passenger',
     pickup: body.pickup,
     destination: body.destination,
+    ...(body.pickupCoords ? { pickupCoords: body.pickupCoords } : {}),
+    ...(body.destinationCoords ? { destinationCoords: body.destinationCoords } : {}),
     driverId: driver?.id || null,
     fare: estimateFare(distance, peak),
     distance,

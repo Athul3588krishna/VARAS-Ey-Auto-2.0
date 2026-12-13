@@ -11,11 +11,13 @@ const handleSupportRoutes = require('./supportRoutes')
 const apiLimiter = rateLimiter(120, 60000)
 
 async function handleApiRoutes(req, res, url) {
-  let allowed = false
-  apiLimiter(req, res, () => {
-    allowed = true
-  })
-  if (!allowed) return
+  if (req.method !== 'GET') {
+    let allowed = false
+    apiLimiter(req, res, () => {
+      allowed = true
+    })
+    if (!allowed) return
+  }
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return send(res, 200, { status: 'ok', service: 'VARAS 2.0 API' })

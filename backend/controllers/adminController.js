@@ -1,4 +1,5 @@
 const { db, saveDb } = require('../connect/database')
+const { publish } = require('./eventController')
 
 function getAnalytics() {
   const completed = db.rides.filter((ride) => ride.status === 'Completed')
@@ -50,6 +51,7 @@ function createComplaint(body, user) {
 
   db.complaints.unshift(complaint)
   saveDb()
+  publish('complaint:created', complaint)
   return complaint
 }
 

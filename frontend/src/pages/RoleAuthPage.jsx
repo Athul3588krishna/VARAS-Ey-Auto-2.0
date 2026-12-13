@@ -25,42 +25,90 @@ function RoleAuthPage({ loading, notice, onAuth, onBack, role }) {
       name: form.name,
       mobile: form.mobile || form.identifier,
       email: form.email,
+      auto: form.auto,
+      area: form.area,
     })
   }
 
+  const themeClass = `auth-theme-${role.toLowerCase()}`
+  const roleBadge = role === 'Admin' ? 'ADMIN COMMAND' : role === 'Driver' ? 'PARTNER PORTAL' : 'RIDER ACCESS'
+
   return (
-    <main className="auth-page">
-      <section className="auth-hero-panel">
-        <button className="text-button back-button" onClick={onBack}>Back to home</button>
+    <main className={`auth-page ${themeClass}`}>
+      <section className="auth-hero-panel animate-enter">
+        <div className="auth-panel-top">
+          <button className="text-button back-button" onClick={onBack}>Back to home</button>
+          <span className="auth-role-badge">{roleBadge}</span>
+        </div>
         <p className="eyebrow">Secure {role} access</p>
         <h1>{authHeadline(role, isRegister)}</h1>
         <p>{roleDescription(role)}</p>
+
+        <div className="auth-road-stage" aria-hidden="true">
+          <div className="auth-road-line" />
+          <div className="auth-auto-runner">
+            <svg viewBox="0 0 64 42" fill="none" xmlns="http://www.w3.org/2000/svg" className="auto-svg">
+              <polygon points="56,22 64,17 64,29" fill="rgba(253, 224, 71, 0.55)" />
+              <path d="M14 14C14 8.5 18.5 5 25 5H42C47 5 51 9 52 15H14V14Z" fill="#0f172a" stroke="#f59e0b" strokeWidth="1.6" />
+              <path d="M40 7.5H43.5C46.5 7.5 48.8 10 49.5 14H40V7.5Z" fill="#93c5fd" opacity="0.85" />
+              <path d="M10 15H52C54.5 15 56 17 56 20V28C56 30.2 54.2 32 52 32H12C9.8 32 8 30.2 8 28V18C8 16.3 9.3 15 10 15Z" fill="#f59e0b" />
+              <rect x="17" y="16" width="16" height="10" rx="2" fill="#1e293b" />
+              <circle cx="55.5" cy="22" r="2.2" fill="#fef08a" />
+              <circle cx="17" cy="33" r="5.5" fill="#111827" stroke="#e5e7eb" strokeWidth="1.8" />
+              <circle cx="17" cy="33" r="1.8" fill="#f59e0b" />
+              <circle cx="47" cy="33" r="5.5" fill="#111827" stroke="#e5e7eb" strokeWidth="1.8" />
+              <circle cx="47" cy="33" r="1.8" fill="#f59e0b" />
+            </svg>
+          </div>
+          <span className="auth-stage-pill">
+            <span className="live-dot" />
+            {role} Portal Ready
+          </span>
+        </div>
+
         <div className="auth-benefits">
           {authBenefits(role).map((item) => <span key={item}>{item}</span>)}
         </div>
       </section>
 
-      <section className="auth-form-panel">
+      <section className="auth-form-panel animate-enter delay-1">
+        <div className="auth-form-header">
+          <span className="eyebrow">{role} Authentication</span>
+          <h2>{isRegister ? (role === 'Driver' ? 'Partner Application' : 'Create Account') : 'Sign In'}</h2>
+        </div>
+
         <div className="auth-mode-row">
           <button className={!isRegister ? 'active' : ''} onClick={() => setMode('login')}>Login</button>
           {canRegister && <button className={isRegister ? 'active' : ''} onClick={() => setMode('register')}>{role === 'Driver' ? 'Apply' : 'Signup'}</button>}
         </div>
 
-        <form className="professional-form" onSubmit={submit}>
+        <form className="professional-form page-transition" key={`${role}-${mode}`} onSubmit={submit}>
           {isRegister && (
             <>
               <label>
                 Full name
-                <input value={form.name} onChange={(event) => update('name', event.target.value)} required />
+                <input placeholder="Enter your full name" value={form.name} onChange={(event) => update('name', event.target.value)} required />
               </label>
               <label>
                 Mobile number
-                <input value={form.mobile} onChange={(event) => update('mobile', event.target.value)} required />
+                <input placeholder="+91 98765 43210" value={form.mobile} onChange={(event) => update('mobile', event.target.value)} required />
               </label>
               <label>
                 Email
-                <input type="email" value={form.email} onChange={(event) => update('email', event.target.value)} />
+                <input type="email" placeholder="you@example.com" value={form.email} onChange={(event) => update('email', event.target.value)} />
               </label>
+              {role === 'Driver' && (
+                <>
+                  <label>
+                    Auto registration number
+                    <input placeholder="e.g. KL-55-AB-1234" value={form.auto} onChange={(event) => update('auto', event.target.value)} required />
+                  </label>
+                  <label>
+                    Operating area / stand
+                    <input placeholder="e.g. Valanchery Stand" value={form.area} onChange={(event) => update('area', event.target.value)} required />
+                  </label>
+                </>
+              )}
             </>
           )}
 
@@ -95,33 +143,15 @@ function RoleAuthPage({ loading, notice, onAuth, onBack, role }) {
   )
 }
 
-function defaultAuthForm(role) {
-  if (role === 'Admin') {
-    return {
-      identifier: '',
-      password: '',
-      name: '',
-      mobile: '',
-      email: '',
-    }
-  }
-
-  if (role === 'Driver') {
-    return {
-      identifier: '',
-      password: '',
-      name: '',
-      mobile: '',
-      email: '',
-    }
-  }
-
+function defaultAuthForm() {
   return {
     identifier: '',
     password: '',
     name: '',
     mobile: '',
     email: '',
+    auto: '',
+    area: '',
   }
 }
 

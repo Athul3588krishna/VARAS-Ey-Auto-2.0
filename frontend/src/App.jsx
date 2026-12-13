@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import PageContent from './pages/AppPages'
 import PublicHome from './pages/PublicHome'
 import RoleAuthPage from './pages/RoleAuthPage'
-import { DEFAULT_LOCATION, detectLiveLocation } from './utils/location'
+import { DEFAULT_LOCATION, detectLiveLocation, watchLiveLocation } from './utils/location'
 import './App.css'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
@@ -37,7 +37,9 @@ function App() {
   })
   const [activePage, setActivePage] = useState('Dashboard')
   const [activeSosAlert, setActiveSosAlert] = useState(null)
+  const [liveAlert, setLiveAlert] = useState(null)
   const sirenRef = useRef(null)
+  const seenEventIdsRef = useRef(new Set())
   const [token, setToken] = useState(() => localStorage.getItem('varasToken') || '')
   const [user, setUser] = useState(() => readStoredUser())
   const [rides, setRides] = useState([])
@@ -54,6 +56,9 @@ function App() {
     destination: '',
     distance: 1,
     peak: false,
+    pickupCoords: null,
+    destinationCoords: null,
+    distanceAuto: false,
   })
 
   const fare = estimateFare(booking.distance, booking.peak)
@@ -85,14 +90,90 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
+  useEffect(() => {
+    if (!token) return undefined
+
+    const handleIncomingEvent = (eventData) => {
+      if (!eventData || !eventData.id || seenEventIdsRef.current.has(eventData.id)) return
+      seenEventIdsRef.current.add(eventData.id)
+      const payload = eventData.payload || {}
+
+      if (eventData.type === 'ride:requested' && role === 'Driver') {
+        playRideChime()
+        setLiveAlert({
+          id: eventData.id,
+          kind: 'ride',
+          title: 'New Ride Request!',
+          message: `${payload.pickup || 'Pickup'} -> ${payload.destination || 'Destination'} · Rs ${payload.fare || ''}`,
+          actionLabel: 'Open Requests',
+          targetPage: 'Requests',
+        })
+      } else if (eventData.type === 'sos:raised' && role === 'Admin') {
+        setActiveSosAlert(payload)
+        playSiren()
+        const locLabel = payload.location || payload.pickup || 'Live Location'
+        const coordText = payload.coords ? ` (${payload.coords.lat}, ${payload.coords.lng})` : ''
+        setLiveAlert({
+          id: eventData.id,
+          kind: 'sos',
+          title: 'EMERGENCY SOS ALERT!',
+          message: `${payload.passenger || 'Passenger'} triggered SOS at ${locLabel}${coordText}`,
+          actionLabel: 'Open Support',
+          targetPage: 'Support',
+        })
+      } else if (eventData.type === 'ride:updated' && role === 'Passenger') {
+        setLiveAlert({
+          id: eventData.id,
+          kind: 'info',
+          title: `Ride ${payload.status}`,
+          message: `${payload.pickup || ''} -> ${payload.destination || ''}`,
+          actionLabel: 'Track Ride',
+          targetPage: 'Track Ride',
+        })
+      }
+    }
+
+    const stream = new EventSource(`${API_BASE}/api/events/stream?token=${encodeURIComponent(token)}`)
+    stream.onmessage = (message) => {
+      try {
+        handleIncomingEvent(JSON.parse(message.data))
+      } catch {
+        // Ignore malformed SSE frames
+      }
+      refreshData(token, role, { silent: true })
+    }
+
+    // Automatic background sync fallback every 3s so updates always arrive without clicking Sync
+    const autoSyncTimer = setInterval(() => {
+      refreshData(token, role, { silent: true, onEvents: handleIncomingEvent })
+    }, 3000)
+
+    return () => {
+      stream.close()
+      clearInterval(autoSyncTimer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, role])
+
   async function refreshLocation() {
     const detected = await detectLiveLocation()
     setLiveLocation(detected)
+    setBooking((current) => {
+      if (current.pickup) return current
+      return {
+        ...current,
+        pickup: detected.label || detected.city,
+        pickupCoords: { lat: detected.lat, lng: detected.lng },
+      }
+    })
     return detected
   }
 
   useEffect(() => {
     refreshLocation()
+    return watchLiveLocation((updated) => {
+      setLiveLocation(updated)
+    })
   }, [])
 
   useEffect(() => {
@@ -120,6 +201,28 @@ function App() {
       window.removeEventListener('popstate', syncFromLocation)
     }
   }, [])
+
+  const playRideChime = () => {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext
+      if (!AudioContext) return
+      const ctx = new AudioContext()
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(660, ctx.currentTime)
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14)
+      gain.gain.setValueAtTime(0.14, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.38)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.4)
+      osc.onended = () => ctx.close().catch(() => {})
+    } catch {
+      // Ignore audio block before user interaction
+    }
+  }
 
   const playSiren = () => {
     if (sirenRef.current) return // Already playing
@@ -212,9 +315,9 @@ function App() {
     return data
   }
 
-  async function refreshData(activeToken = token, activeRole = role) {
+  async function refreshData(activeToken = token, activeRole = role, { silent = false, onEvents } = {}) {
     if (!activeToken) return
-    setLoading(true)
+    if (!silent) setLoading(true)
     try {
       const headers = { Authorization: `Bearer ${activeToken}` }
       
@@ -243,7 +346,18 @@ function App() {
       setAnalytics(analyticsData)
       setEvents(eventData)
       setActiveRide(rideData[0] || null)
-      setNotice('Live API connected. Dashboard data refreshed.')
+      if (!silent) setNotice('Live API connected. Dashboard data refreshed.')
+
+      if (eventData && eventData.length > 0) {
+        if (onEvents) {
+          const recentCutoff = Date.now() - 30 * 1000
+          eventData
+            .filter((e) => new Date(e.createdAt).getTime() > recentCutoff)
+            .forEach((e) => onEvents(e))
+        } else {
+          eventData.forEach((e) => seenEventIdsRef.current.add(e.id))
+        }
+      }
 
       // Check for recent SOS alerts (within last 5 minutes)
       if (isAdmin && eventData && eventData.length > 0) {
@@ -262,19 +376,27 @@ function App() {
         }
       }
     } catch (error) {
-      setNotice(error.message)
+      if (!silent) setNotice(error.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
-  async function handleAuth({ mode, identifier, password, name, mobile, email }) {
+  async function handleAuth({ mode, identifier, password, name, mobile, email, auto, area }) {
     setLoading(true)
     try {
       const path = mode === 'register' ? '/api/auth/register' : '/api/auth/login'
       const payload =
         mode === 'register'
-          ? { name: name || `${role} User`, role, mobile: mobile || identifier, email: email || (identifier.includes('@') ? identifier : ''), password }
+          ? {
+              name: name || `${role} User`,
+              role,
+              mobile: mobile || identifier,
+              email: email || (identifier.includes('@') ? identifier : ''),
+              password,
+              ...(auto ? { auto } : {}),
+              ...(area ? { area } : {}),
+            }
           : { identifier, password }
       const data = await api(path, { method: 'POST', body: JSON.stringify(payload), headers: {} })
 
@@ -287,7 +409,7 @@ function App() {
       if (window.location.pathname !== '/') {
         window.history.replaceState({}, '', '/')
       }
-      setNotice(`${mode === 'register' ? 'Registered' : 'Logged in'} as ${data.user.name || data.user.role}.`)
+      setNotice(`Welcome, ${data.user.name || data.user.role}! ${mode === 'register' ? 'Account ready.' : 'Signed in successfully.'}`)
       await refreshData(data.token, data.user.role || role)
     } catch (error) {
       setNotice(error.message)
@@ -331,6 +453,8 @@ function App() {
           destination: booking.destination,
           distance: Number(booking.distance),
           peak: booking.peak,
+          ...(booking.pickupCoords ? { pickupCoords: booking.pickupCoords } : {}),
+          ...(booking.destinationCoords ? { destinationCoords: booking.destinationCoords } : {}),
         }),
       })
       setRides((current) => [ride, ...current])
@@ -376,16 +500,20 @@ function App() {
 
   async function sendSos() {
     try {
+      const latestLoc = await refreshLocation()
+      const currentLoc = latestLoc || liveLocation
       const alert = await api('/api/sos', {
         method: 'POST',
         body: JSON.stringify({
           rideId: activeRide?.id,
           passenger: activeRide?.passenger || user?.name || 'Passenger',
-          pickup: activeRide?.pickup || booking.pickup,
-          destination: activeRide?.destination || booking.destination,
+          pickup: activeRide?.pickup || booking.pickup || currentLoc?.label || currentLoc?.city,
+          destination: activeRide?.destination || booking.destination || 'N/A',
+          location: currentLoc?.label || currentLoc?.city || activeRide?.pickup || 'Live GPS',
+          coords: currentLoc ? { lat: currentLoc.lat, lng: currentLoc.lng } : null,
         }),
       })
-      setNotice(`SOS alert raised: ${alert.id}`)
+      setNotice(`SOS alert raised with live location (${alert.location || 'GPS'}): ${alert.id}`)
       await refreshData()
     } catch (error) {
       setNotice(error.message)
@@ -448,18 +576,40 @@ function App() {
         </nav>
 
         <div className="sidebar-card">
-          <span>{token ? 'Live API' : 'Login required'}</span>
+          <span>{token ? 'Auto-sync: Live' : 'Login required'}</span>
           <strong>{stats.onlineDrivers} drivers online</strong>
           <button disabled={loading || !token} onClick={() => refreshData()}>
-            Sync
+            Sync now
           </button>
         </div>
       </aside>
 
       <section className="main-stage">
+        {liveAlert && (
+          <div className={`instant-alert-toast toast-${liveAlert.kind}`} role="alert" aria-live="assertive">
+            <div>
+              <strong>{liveAlert.title}</strong>
+              <p>{liveAlert.message}</p>
+            </div>
+            <div className="toast-actions">
+              {liveAlert.targetPage && (
+                <button
+                  className={liveAlert.kind === 'sos' ? 'danger' : 'primary'}
+                  onClick={() => {
+                    setActivePage(liveAlert.targetPage)
+                    setLiveAlert(null)
+                  }}
+                >
+                  {liveAlert.actionLabel}
+                </button>
+              )}
+              <button onClick={() => setLiveAlert(null)}>Dismiss</button>
+            </div>
+          </div>
+        )}
         <header className="topbar">
           <div>
-            <p className="eyebrow">{role} workspace</p>
+            <p className="eyebrow">{getGreeting()}, {user?.name || role} · {role} workspace</p>
             <h1>{activePage}</h1>
           </div>
           <div className="topbar-actions">
@@ -478,33 +628,35 @@ function App() {
 
         <StatusStrip loading={loading} notice={notice} stats={stats} token={token} />
 
-        <PageContent
-          activePage={activePage}
-          activeRide={activeRide}
-          analytics={analytics}
-          booking={booking}
-          bookRide={bookRide}
-          complaints={complaints}
-          createSupportComplaint={createSupportComplaint}
-          drivers={drivers}
-          events={events}
-          fare={fare}
-          rides={rides}
-          role={role}
-          sendSos={sendSos}
-          setActivePage={setActivePage}
-          setActiveRide={setActiveRide}
-          setBooking={setBooking}
-          stats={stats}
-          token={token}
-          updateDriverStatus={updateDriverStatus}
-          updateRideStatus={updateRideStatus}
-          user={user}
-          activeSosAlert={activeSosAlert}
-          acknowledgeSos={acknowledgeSos}
-          liveLocation={liveLocation}
-          refreshLocation={refreshLocation}
-        />
+        <div className="page-transition" key={activePage}>
+          <PageContent
+            activePage={activePage}
+            activeRide={activeRide}
+            analytics={analytics}
+            booking={booking}
+            bookRide={bookRide}
+            complaints={complaints}
+            createSupportComplaint={createSupportComplaint}
+            drivers={drivers}
+            events={events}
+            fare={fare}
+            rides={rides}
+            role={role}
+            sendSos={sendSos}
+            setActivePage={setActivePage}
+            setActiveRide={setActiveRide}
+            setBooking={setBooking}
+            stats={stats}
+            token={token}
+            updateDriverStatus={updateDriverStatus}
+            updateRideStatus={updateRideStatus}
+            user={user}
+            activeSosAlert={activeSosAlert}
+            acknowledgeSos={acknowledgeSos}
+            liveLocation={liveLocation}
+            refreshLocation={refreshLocation}
+          />
+        </div>
       </section>
     </main>
   )
@@ -568,6 +720,13 @@ function navIcon(page) {
     Analytics: '%',
     Settings: 'S',
   }[page]
+}
+
+function getGreeting() {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
 }
 
 function getRoleFromLocation() {

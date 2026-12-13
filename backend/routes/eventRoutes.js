@@ -6,6 +6,11 @@ async function handleEventRoutes(req, res, url) {
     return send(res, 200, eventController.listEvents())
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/events/stream') {
+    eventController.subscribeStream(req, res)
+    return true
+  }
+
   return false
 }
 
