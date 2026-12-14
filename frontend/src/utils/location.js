@@ -125,6 +125,19 @@ export async function searchPlaces(query, nearLat = DEFAULT_LOCATION.lat, nearLn
   if (trimmed.length < 2) return []
 
   try {
+    const res = await fetch(
+      `/api/places/search?q=${encodeURIComponent(trimmed)}&lat=${Number(nearLat)}&lng=${Number(nearLng)}`,
+      { headers: { Accept: 'application/json' } }
+    )
+    if (res.ok) {
+      const cached = await res.json()
+      if (Array.isArray(cached) && cached.length > 0) return cached
+    }
+  } catch {
+    // Fall back to direct Nominatim if local proxy fails
+  }
+
+  try {
     const delta = 0.65
     const viewbox = `${nearLng - delta},${nearLat + delta},${nearLng + delta},${nearLat - delta}`
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(trimmed)}&countrycodes=in&limit=5&addressdetails=1&viewbox=${viewbox}`
@@ -145,6 +158,40 @@ export async function searchPlaces(query, nearLat = DEFAULT_LOCATION.lat, nearLn
     })
   } catch {
     return []
+  }
+}
+
+export async function fetchRoadRoute(from, to) {
+  const fallbackDistance = calculateRoadDistanceKm(from, to)
+  if (!from || !to) return null
+
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`
+    const res = await fetch(url)
+    if (res.ok) {
+      const data = await res.json()
+      const route = data.routes?.[0]
+      if (route) {
+        return {
+          distanceKm: Math.max(1, Number((route.distance / 1000).toFixed(1))),
+          durationMin: Math.max(1, Math.round(route.duration / 60)),
+          coordinates: (route.geometry?.coordinates || []).map(([lng, lat]) => [lat, lng]),
+          isRoadRoute: true,
+        }
+      }
+    }
+  } catch {
+    // Fall back to Haversine road estimate
+  }
+
+  return {
+    distanceKm: fallbackDistance || 1,
+    durationMin: Math.max(2, Math.round((fallbackDistance || 1) * 3)),
+    coordinates: [
+      [Number(from.lat), Number(from.lng)],
+      [Number(to.lat), Number(to.lng)],
+    ],
+    isRoadRoute: false,
   }
 }
 

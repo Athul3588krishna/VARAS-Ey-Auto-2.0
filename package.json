@@ -9,7 +9,7 @@
     "start": "npm --prefix backend start",
     "test": "npm --prefix backend test",
     "lint": "npm --prefix frontend run lint",
-    "check": "npm --prefix backend run check && npm --prefix backend test && npm --prefix frontend run lint && npm --prefix frontend run build"
+    "check": "npm --prefix backend run check && npm --prefix backend test && npm --prefix frontend test && npm --prefix frontend run lint && npm --prefix frontend run build"
   },
   "engines": {
     "node": ">=18"

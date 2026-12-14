@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import LiveMap from '../components/LiveMap'
-import { calculateRoadDistanceKm, searchPlaces } from '../utils/location'
+import { calculateRoadDistanceKm, fetchRoadRoute, searchPlaces } from '../utils/location'
 
 const supportTemplates = [
   { title: 'Ride support request', owner: 'Passenger', priority: 'Medium', status: 'Open' },
@@ -265,19 +265,30 @@ function BookingPage({ booking, bookRide, fare, setBooking, token, liveLocation,
     }, 300)
   }
 
-  function selectDestination(place) {
+  async function selectDestination(place) {
     const fromCoords = booking.pickupCoords || (liveLocation ? { lat: liveLocation.lat, lng: liveLocation.lng } : null)
     const toCoords = { lat: place.lat, lng: place.lng }
-    const computedDistance = calculateRoadDistanceKm(fromCoords, toCoords)
+    const estimatedDistance = calculateRoadDistanceKm(fromCoords, toCoords)
 
     setBooking((current) => ({
       ...current,
       destination: place.name,
       destinationCoords: toCoords,
-      distance: computedDistance || current.distance,
-      distanceAuto: Boolean(computedDistance),
+      distance: estimatedDistance || current.distance,
+      distanceAuto: Boolean(estimatedDistance),
     }))
     setSuggestions([])
+
+    const roadRoute = await fetchRoadRoute(fromCoords, toCoords)
+    if (roadRoute) {
+      setBooking((current) => ({
+        ...current,
+        distance: roadRoute.distanceKm,
+        routeCoordinates: roadRoute.coordinates,
+        durationMin: roadRoute.durationMin,
+        distanceAuto: true,
+      }))
+    }
   }
 
   return (
@@ -348,6 +359,7 @@ function BookingPage({ booking, bookRide, fare, setBooking, token, liveLocation,
           liveLocation={liveLocation}
           pickupCoords={booking.pickupCoords}
           destinationCoords={booking.destinationCoords}
+          routeCoordinates={booking.routeCoordinates}
           height="260px"
         />
       </section>

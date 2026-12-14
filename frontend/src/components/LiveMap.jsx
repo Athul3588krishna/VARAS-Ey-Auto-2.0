@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-function LiveMap({ liveLocation, pickupCoords, destinationCoords, activeRide, drivers = [], height = '300px' }) {
+function LiveMap({ liveLocation, pickupCoords, destinationCoords, routeCoordinates, activeRide, drivers = [], height = '300px' }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const layerGroupRef = useRef(null)
@@ -57,18 +57,19 @@ function LiveMap({ liveLocation, pickupCoords, destinationCoords, activeRide, dr
       .bindPopup(`<strong>Pickup:</strong> ${pickupLabel}`)
       .addTo(group)
 
-    // Render nearby online auto markers around the center
-    const onlineDrivers = drivers.filter((d) => d.status === 'Online').slice(0, 4)
+    // Render online auto markers using live driver GPS coordinates when available
+    const onlineDrivers = drivers.filter((d) => d.status === 'Online').slice(0, 6)
     onlineDrivers.forEach((driver, idx) => {
-      const offsetLat = pCoords.lat + ((idx % 2 === 0 ? 1 : -1) * (0.003 + idx * 0.0018))
-      const offsetLng = pCoords.lng + ((idx < 2 ? 1 : -1) * (0.003 + idx * 0.0015))
+      const hasCoords = driver.coords && Number.isFinite(Number(driver.coords.lat)) && Number.isFinite(Number(driver.coords.lng))
+      const markerLat = hasCoords ? Number(driver.coords.lat) : pCoords.lat + ((idx % 2 === 0 ? 1 : -1) * (0.003 + idx * 0.0018))
+      const markerLng = hasCoords ? Number(driver.coords.lng) : pCoords.lng + ((idx < 2 ? 1 : -1) * (0.003 + idx * 0.0015))
       const autoIcon = L.divIcon({
         className: 'varas-map-pin-wrap',
         html: '<div class="varas-map-pin auto-pin">A</div>',
         iconSize: [26, 26],
         iconAnchor: [13, 13],
       })
-      L.marker([offsetLat, offsetLng], { icon: autoIcon })
+      L.marker([markerLat, markerLng], { icon: autoIcon })
         .bindPopup(`<strong>${driver.name}</strong><br/>${driver.auto || 'Auto'} · ${driver.area || 'Online'}`)
         .addTo(group)
     })
@@ -84,15 +85,19 @@ function LiveMap({ liveLocation, pickupCoords, destinationCoords, activeRide, dr
         .bindPopup(`<strong>Destination:</strong> ${activeRide?.destination || 'Dropoff'}`)
         .addTo(group)
 
+      const points = Array.isArray(routeCoordinates) && routeCoordinates.length > 1
+        ? routeCoordinates
+        : [
+            [pCoords.lat, pCoords.lng],
+            [dCoords.lat, dCoords.lng],
+          ]
+
       const routeLine = L.polyline(
-        [
-          [pCoords.lat, pCoords.lng],
-          [dCoords.lat, dCoords.lng],
-        ],
+        points,
         {
           color: '#f59e0b',
           weight: 4,
-          dashArray: '8 8',
+          dashArray: Array.isArray(routeCoordinates) && routeCoordinates.length > 2 ? undefined : '8 8',
           opacity: 0.95,
         }
       ).addTo(group)
@@ -101,7 +106,7 @@ function LiveMap({ liveLocation, pickupCoords, destinationCoords, activeRide, dr
     } else {
       map.setView([pCoords.lat, pCoords.lng], 14, { animate: true })
     }
-  }, [activeRide, centerLat, centerLng, destinationCoords, drivers, liveLocation, pickupCoords])
+  }, [activeRide, centerLat, centerLng, destinationCoords, drivers, liveLocation, pickupCoords, routeCoordinates])
 
   return (
     <div className="leaflet-shell" style={{ height }}>

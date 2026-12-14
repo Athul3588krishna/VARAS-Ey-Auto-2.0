@@ -13,6 +13,7 @@
   "description": "VARAS 2.0 native Node API scaffold",
   "dependencies": {
     "dotenv": "^16.4.7",
+    "mongoose": "^9.13.4",
     "varas-2-deployable": "file:.."
   }
 }

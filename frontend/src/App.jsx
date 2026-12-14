@@ -470,11 +470,16 @@ function App() {
   async function updateDriverStatus(driverId, patch = {}) {
     const driver = drivers.find((item) => item.id === driverId)
     if (!driver) return
+    const nextStatus = patch.status || (driver.status === 'Online' ? 'Offline' : 'Online')
+    const coordsPayload = nextStatus === 'Online' && liveLocation?.lat && liveLocation?.lng
+      ? { coords: { lat: liveLocation.lat, lng: liveLocation.lng } }
+      : {}
     try {
       const updated = await api(`/api/drivers/${driverId}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          status: patch.status || (driver.status === 'Online' ? 'Offline' : 'Online'),
+          status: nextStatus,
+          ...coordsPayload,
           ...patch,
         }),
       })

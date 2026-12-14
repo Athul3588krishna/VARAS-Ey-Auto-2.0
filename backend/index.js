@@ -1,12 +1,11 @@
 const http = require('http')
 const { URL } = require('url')
 const env = require('./config/env')
+const { connectDb } = require('./connect/database')
 const { seedAdmin } = require('./controllers/authController')
 const { handleApiRoutes } = require('./routes')
 const { send } = require('./utils/http')
 const { serveStatic } = require('./utils/staticServer')
-
-seedAdmin()
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`)
@@ -31,6 +30,9 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-server.listen(env.port, () => {
-  console.log(`VARAS 2.0 API running on http://localhost:${env.port}`)
+connectDb().finally(() => {
+  seedAdmin()
+  server.listen(env.port, () => {
+    console.log(`VARAS 2.0 API running on http://localhost:${env.port}`)
+  })
 })

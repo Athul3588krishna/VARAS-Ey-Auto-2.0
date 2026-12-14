@@ -1,5 +1,6 @@
 const { db, saveDb } = require('../connect/database')
 const { pick } = require('../utils/object')
+const { isValidCoordinate } = require('../utils/validator')
 const { publish } = require('./eventController')
 
 function listDrivers(user) {
@@ -18,8 +19,12 @@ function updateDriver(id, body, user) {
     throw Object.assign(new Error('Driver access denied'), { status: 403 })
   }
 
-  const allowedFields = user.role === 'Admin' ? ['status', 'verified', 'area', 'auto'] : ['status', 'area', 'auto']
-  Object.assign(driver, pick(body, allowedFields))
+  const allowedFields = user.role === 'Admin' ? ['status', 'verified', 'area', 'auto', 'coords'] : ['status', 'area', 'auto', 'coords']
+  const updates = pick(body, allowedFields)
+  if (updates.coords && !isValidCoordinate(Number(updates.coords.lat), Number(updates.coords.lng))) {
+    delete updates.coords
+  }
+  Object.assign(driver, updates)
   saveDb()
   publish('driver:updated', driver)
   return driver
