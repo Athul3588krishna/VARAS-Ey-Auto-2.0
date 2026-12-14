@@ -10,6 +10,7 @@ process.env.DATA_FILE = tempDataFile
 const { isValidCoordinate, isValidPhone } = require('../utils/validator')
 const rateLimiter = require('../middleware/rateLimiter')
 const authController = require('../controllers/authController')
+const driverController = require('../controllers/driverController')
 const rideController = require('../controllers/rideController')
 const adminController = require('../controllers/adminController')
 const sosController = require('../controllers/sosController')
@@ -76,8 +77,14 @@ try {
 
   const driverRecord = db.drivers.find((d) => d.userId === driverAuth.user.id)
   assert.ok(driverRecord, 'Driver profile should be created')
-  driverRecord.status = 'Online'
-  driverRecord.verified = true
+
+  assert.throws(
+    () => driverController.updateDriver(driverRecord.id, { status: 'Online' }, driverAuth.user),
+    (err) => err.status === 403,
+    'Unverified driver must not be allowed to go Online'
+  )
+
+  driverController.updateDriver(driverRecord.id, { verified: true, status: 'Online' }, { id: 'U-ADMIN', role: 'Admin' })
 
   const loginRes = authController.login({ identifier: '+919876500001', password: 'password123' })
   assert.strictEqual(loginRes.user.id, passengerAuth.user.id, 'Login should return matching user')
@@ -88,13 +95,24 @@ try {
     'Invalid password should fail with 401'
   )
 
-  // 4. Ride lifecycle, OTP verification & 15% commission ledger tests
+  // 4. Ride lifecycle, strict state machine, OTP verification & 15% commission ledger tests
   const ride = rideController.createRide(
     { pickup: 'Valanchery Stand', destination: 'Kuttippuram', distance: 10 },
     passengerAuth.user
   )
-  assert.strictEqual(ride.status, 'Accepted', 'Ride should be accepted by online verified driver')
+  assert.strictEqual(ride.status, 'Searching', 'New ride should start in Searching until a driver accepts')
+  assert.strictEqual(ride.driverId, null, 'New ride should not have a driver assigned yet')
   assert.strictEqual(ride.otp.length, 4, 'Ride should have 4-digit OTP')
+
+  const acceptedRide = rideController.updateRide(ride.id, { status: 'Accepted' }, driverAuth.user)
+  assert.strictEqual(acceptedRide.status, 'Accepted', 'Online verified driver should be able to accept ride')
+  assert.strictEqual(acceptedRide.driverId, driverRecord.id, 'Accepted ride should assign driverId')
+
+  assert.throws(
+    () => rideController.updateRide(ride.id, { status: 'Completed' }, driverAuth.user),
+    (err) => err.status === 400 && /Invalid ride status transition/i.test(err.message),
+    'Driver must not jump from Accepted straight to Completed without OTP / On trip'
+  )
 
   assert.throws(
     () => rideController.updateRide(ride.id, { status: 'On trip', otp: '0000' }, driverAuth.user),
@@ -120,6 +138,14 @@ try {
     Math.round(ride.fare * 0.85),
     'Driver earnings should be 85% of gross fare'
   )
+
+  // Passenger cancellation flow test
+  const cancelRide = rideController.createRide(
+    { pickup: 'Valanchery Stand', destination: 'Kottakkal', distance: 5 },
+    passengerAuth.user
+  )
+  const cancelled = rideController.updateRide(cancelRide.id, { status: 'Cancelled' }, passengerAuth.user)
+  assert.strictEqual(cancelled.status, 'Cancelled', 'Passenger should be able to cancel a Searching ride')
 
   // 5. Analytics & SOS tests
   const analytics = adminController.getAnalytics()

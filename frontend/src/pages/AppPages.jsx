@@ -131,9 +131,10 @@ function DashboardPage({ activeRide, analytics, drivers, events, fare, rides, ro
               </div>
               <button
                 className={myDriver.status === 'Online' ? 'danger' : 'primary'}
+                disabled={!myDriver.verified && myDriver.status !== 'Online'}
                 onClick={() => updateDriverStatus(myDriver.id, { status: myDriver.status === 'Online' ? 'Offline' : 'Online' })}
               >
-                {myDriver.status === 'Online' ? 'Go Offline' : 'Go Online'}
+                {myDriver.status === 'Online' ? 'Go Offline' : myDriver.verified ? 'Go Online' : 'Pending Verification'}
               </button>
             </div>
             <button className="primary" onClick={() => setActivePage('Requests')}>
@@ -403,12 +404,32 @@ function TrackingPage({ activeRide, drivers, fare, role, sendSos, token, updateR
       <section className="panel">
         <PanelTitle label="Ride controls" value={activeRide?.status || 'Idle'} />
         <div className="timeline">
-          {['Requested', 'Accepted', 'On trip', 'Completed'].map((step) => (
-            <button className={activeRide?.status === step ? 'step active-step' : 'step'} disabled={role === 'Passenger' || !token || !activeRide} key={step} onClick={() => updateRideStatus(activeRide.id, step)}>
+          {['Searching', 'Accepted', 'On trip', 'Completed'].map((step) => (
+            <span className={activeRide?.status === step ? 'step active-step' : 'step'} key={step}>
               {step}
-            </button>
+            </span>
           ))}
         </div>
+
+        {activeRide?.driver && (
+          <div className="duty-banner" style={{ marginTop: '14px' }}>
+            <div>
+              <strong>{activeRide.driver.name}</strong>
+              <span>{activeRide.driver.auto} · {activeRide.driver.area} · Rating {activeRide.driver.rating || 'New'}</span>
+            </div>
+          </div>
+        )}
+
+        {role === 'Passenger' && activeRide && (activeRide.status === 'Searching' || activeRide.status === 'Accepted') && (
+          <button
+            className="danger wide"
+            style={{ marginTop: '12px' }}
+            disabled={!token}
+            onClick={() => updateRideStatus(activeRide.id, 'Cancelled')}
+          >
+            Cancel Ride
+          </button>
+        )}
 
         {activeRide?.status === 'Accepted' && role === 'Passenger' && activeRide.otp && (
           <div className="safety-panel compact-panel otp-callout">

@@ -4,6 +4,14 @@ const { pick } = require('../utils/object')
 const { isValidCoordinate } = require('../utils/validator')
 const { publish } = require('./eventController')
 
+const VALID_TRANSITIONS = {
+  Searching: ['Accepted', 'Cancelled'],
+  Accepted: ['On trip', 'Cancelled'],
+  'On trip': ['Completed'],
+  Completed: [],
+  Cancelled: [],
+}
+
 function listRides(user) {
   return db.rides.filter((ride) => canReadRide(ride, user)).map((ride) => sanitizeRide(ride, user))
 }
@@ -28,7 +36,6 @@ function createRide(body, user) {
       : null
 
   const peak = Boolean(body.peak)
-  const driver = allocateDriver(body.pickup)
   const ride = {
     id: `VR-${2050 + db.rides.length}`,
     passengerId: user.id,
@@ -37,10 +44,11 @@ function createRide(body, user) {
     destination: body.destination,
     ...(validPickupCoords ? { pickupCoords: validPickupCoords } : {}),
     ...(validDestCoords ? { destinationCoords: validDestCoords } : {}),
-    driverId: driver?.id || null,
+    driverId: null,
+    rejectedBy: [],
     fare: estimateFare(distance, peak),
     distance,
-    status: driver ? 'Accepted' : 'Searching',
+    status: 'Searching',
     otp: Math.floor(1000 + Math.random() * 9000).toString(),
     rating: 0,
     createdAt: new Date().toISOString(),
@@ -57,23 +65,70 @@ function updateRide(id, body, user) {
   if (!ride) throw Object.assign(new Error('Ride not found'), { status: 404 })
   if (!canUpdateRide(ride, user)) throw Object.assign(new Error('Ride access denied'), { status: 403 })
 
-  const allowedFields = user.role === 'Passenger' ? ['rating', 'feedback'] : ['status', 'driverId', 'rating', 'feedback']
+  const allowedFields =
+    user.role === 'Passenger'
+      ? ['status', 'rating', 'feedback']
+      : ['status', 'driverId', 'rating', 'feedback']
   const updates = pick(body, allowedFields)
 
-  if (user.role === 'Driver') {
-    const driver = db.drivers.find((item) => item.userId === user.id || item.mobile === user.mobile)
-    if (driver) {
-      if (updates.status === 'Accepted' && !ride.driverId) {
-        updates.driverId = driver.id
-      }
+  if (user.role === 'Passenger') {
+    if (updates.status && updates.status !== 'Cancelled') {
+      throw Object.assign(new Error('Passengers can only cancel a ride'), { status: 403 })
+    }
+    if ((updates.rating !== undefined || updates.feedback !== undefined) && ride.status !== 'Completed') {
+      throw Object.assign(new Error('You can only rate a completed ride'), { status: 400 })
     }
   }
 
-  if (updates.status === 'On trip') {
-    if (user.role === 'Driver') {
-      if (body.otp !== ride.otp) {
-        throw Object.assign(new Error('Invalid Ride OTP'), { status: 400 })
+  if (user.role === 'Driver') {
+    const driver = db.drivers.find((item) => item.userId === user.id || item.mobile === user.mobile)
+    if (!driver) throw Object.assign(new Error('Driver profile not found'), { status: 404 })
+
+    // Handle driver declining a searching ride without cancelling it for other drivers
+    if (updates.status === 'Rejected') {
+      if (ride.status !== 'Searching') {
+        throw Object.assign(new Error('Only searching rides can be declined'), { status: 400 })
       }
+      ride.rejectedBy = Array.isArray(ride.rejectedBy) ? ride.rejectedBy : []
+      if (!ride.rejectedBy.includes(driver.id)) ride.rejectedBy.push(driver.id)
+      saveDb()
+      publish('ride:updated', ride)
+      return sanitizeRide(ride, user)
+    }
+
+    if (updates.status === 'Accepted') {
+      if (!driver.verified) {
+        throw Object.assign(new Error('Driver must be verified by Admin before accepting rides'), { status: 403 })
+      }
+      if (driver.status !== 'Online') {
+        throw Object.assign(new Error('Go Online before accepting ride requests'), { status: 400 })
+      }
+      if (ride.driverId && ride.driverId !== driver.id) {
+        throw Object.assign(new Error('Ride already accepted by another driver'), { status: 409 })
+      }
+      const busyOnAnotherRide = db.rides.some(
+        (r) => r.id !== ride.id && r.driverId === driver.id && (r.status === 'Accepted' || r.status === 'On trip')
+      )
+      if (busyOnAnotherRide) {
+        throw Object.assign(new Error('Complete your active ride before accepting another'), { status: 409 })
+      }
+      updates.driverId = driver.id
+    }
+  }
+
+  if (updates.status && updates.status !== ride.status) {
+    const allowedNext = VALID_TRANSITIONS[ride.status] || []
+    if (!allowedNext.includes(updates.status)) {
+      throw Object.assign(
+        new Error(`Invalid ride status transition from ${ride.status} to ${updates.status}`),
+        { status: 400 }
+      )
+    }
+  }
+
+  if (updates.status === 'On trip' && user.role === 'Driver') {
+    if (String(body.otp || '').trim() !== ride.otp) {
+      throw Object.assign(new Error('Invalid Ride OTP'), { status: 400 })
     }
   }
 
@@ -111,16 +166,12 @@ function hydrateRide(ride) {
 
 function sanitizeRide(ride, user) {
   const hydrated = hydrateRide(ride)
-  if (user && user.role === 'Driver' && ride.status === 'Accepted') {
+  if (user && user.role === 'Driver' && (ride.status === 'Searching' || ride.status === 'Accepted')) {
     const { otp, ...sanitized } = hydrated
+    void otp
     return sanitized
   }
   return hydrated
-}
-
-function allocateDriver(pickup = '') {
-  const online = db.drivers.filter((driver) => driver.status === 'Online' && driver.verified)
-  return online.find((driver) => pickup.toLowerCase().includes(driver.area.toLowerCase())) || online[0]
 }
 
 function canReadRide(ride, user) {
@@ -128,7 +179,10 @@ function canReadRide(ride, user) {
   if (user.role === 'Passenger') return ride.passengerId === user.id || (!ride.passengerId && ride.passenger === user.name)
   if (user.role === 'Driver') {
     const driver = db.drivers.find((item) => item.userId === user.id || item.mobile === user.mobile)
-    return driver ? ride.driverId === driver.id || (!ride.driverId && ride.status === 'Searching') : false
+    if (!driver) return false
+    if (ride.driverId === driver.id) return true
+    const rejected = Array.isArray(ride.rejectedBy) && ride.rejectedBy.includes(driver.id)
+    return !ride.driverId && ride.status === 'Searching' && driver.verified && driver.status === 'Online' && !rejected
   }
   return false
 }

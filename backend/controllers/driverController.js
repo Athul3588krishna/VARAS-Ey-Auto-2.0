@@ -21,6 +21,9 @@ function updateDriver(id, body, user) {
 
   const allowedFields = user.role === 'Admin' ? ['status', 'verified', 'area', 'auto', 'coords'] : ['status', 'area', 'auto', 'coords']
   const updates = pick(body, allowedFields)
+  if (updates.status === 'Online' && user.role !== 'Admin' && !driver.verified && !updates.verified) {
+    throw Object.assign(new Error('Driver must be verified by Admin before going Online'), { status: 403 })
+  }
   if (updates.coords && !isValidCoordinate(Number(updates.coords.lat), Number(updates.coords.lng))) {
     delete updates.coords
   }
