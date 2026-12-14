@@ -2003,3 +2003,11 @@ button:active:not(:disabled) {
   margin-bottom: 6px;
   color: #4b5563;
 }
+
+.varas-road-auto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}

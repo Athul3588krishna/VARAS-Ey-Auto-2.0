@@ -6,12 +6,38 @@ export const DEFAULT_LOCATION = {
   isLive: false,
 }
 
-export function buildLocalRoutes(city = DEFAULT_LOCATION.city) {
+export function buildLocalRoutes(city = DEFAULT_LOCATION.city, baseLat = DEFAULT_LOCATION.lat, baseLng = DEFAULT_LOCATION.lng) {
   const place = city || DEFAULT_LOCATION.city
+  const lat = Number(baseLat) || DEFAULT_LOCATION.lat
+  const lng = Number(baseLng) || DEFAULT_LOCATION.lng
   return [
-    { id: 'stand', label: `${place} Bus Stand -> ${place} Junction`, distance: 3.5, eta: '2 min', driver: 'KL-55-CD-4821' },
-    { id: 'hospital', label: `${place} Town -> Bypass Road`, distance: 5.5, eta: '3 min', driver: 'KL-55-AB-1904' },
-    { id: 'station', label: `${place} Market -> Main Highway`, distance: 7.0, eta: '4 min', driver: 'KL-55-EF-7732' },
+    {
+      id: 'stand',
+      label: `${place} Bus Stand -> ${place} Junction`,
+      distance: 3.5,
+      eta: '2 min',
+      driver: 'KL-55-CD-4821',
+      from: { lat, lng },
+      to: { lat: Number((lat + 0.018).toFixed(5)), lng: Number((lng + 0.022).toFixed(5)) },
+    },
+    {
+      id: 'hospital',
+      label: `${place} Town -> Bypass Road`,
+      distance: 5.5,
+      eta: '3 min',
+      driver: 'KL-55-AB-1904',
+      from: { lat: Number((lat - 0.012).toFixed(5)), lng: Number((lng + 0.008).toFixed(5)) },
+      to: { lat: Number((lat + 0.025).toFixed(5)), lng: Number((lng - 0.024).toFixed(5)) },
+    },
+    {
+      id: 'station',
+      label: `${place} Market -> Main Highway`,
+      distance: 7.0,
+      eta: '4 min',
+      driver: 'KL-55-EF-7732',
+      from: { lat: Number((lat + 0.008).toFixed(5)), lng: Number((lng - 0.018).toFixed(5)) },
+      to: { lat: Number((lat - 0.032).toFixed(5)), lng: Number((lng + 0.028).toFixed(5)) },
+    },
   ]
 }
 
